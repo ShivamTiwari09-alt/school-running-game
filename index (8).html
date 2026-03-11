@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Run From Study</title>
+
+<style>
+body{
+margin:0;
+overflow:hidden;
+font-family:Arial;
+background:#87ceeb;
+}
+
+#ui{
+position:absolute;
+top:10px;
+left:10px;
+color:white;
+font-size:22px;
+z-index:5;
+}
+
+#menu{
+position:absolute;
+top:40%;
+left:50%;
+transform:translate(-50%,-50%);
+text-align:center;
+color:white;
+z-index:5;
+}
+
+button{
+padding:12px 25px;
+font-size:18px;
+cursor:pointer;
+}
+
+#gameover{
+position:absolute;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:black;
+color:white;
+font-size:60px;
+display:none;
+align-items:center;
+justify-content:center;
+flex-direction:column;
+}
+
+#restart{
+position:absolute;
+bottom:20px;
+right:20px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="ui">
+Score: <span id="score">0</span> |
+Coins: <span id="coins">0</span>
+</div>
+
+<div id="menu">
+<h1>🏫 Escape The School</h1>
+<button onclick="startGame()">START</button>
+</div>
+
+<div id="gameover">
+KYU NAI HO RAHI PADHAI 😡
+<button id="restart" onclick="location.reload()">Restart</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+
+let scene,camera,renderer;
+let player,teacher;
+let obstacles=[],coins=[];
+let lane=1;
+let score=0;
+let coinScore=0;
+let speed=0.4;
+let running=false;
+
+const lanes=[-3,0,3];
+
+scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+
+camera=new THREE.PerspectiveCamera(
+70,
+window.innerWidth/window.innerHeight,
+0.1,
+1000
+);
+
+renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+camera.position.set(0,6,10);
+
+/* LIGHT */
+
+const light=new THREE.DirectionalLight(0xffffff,1);
+light.position.set(10,20,10);
+scene.add(light);
+
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+
+/* GROUND */
+
+const ground=new THREE.Mesh(
+new THREE.PlaneGeometry(100,2000),
+new THREE.MeshStandardMaterial({color:0x3cb371})
+);
+
+ground.rotation.x=-Math.PI/2;
+scene.add(ground);
+
+/* SCHOOL GATE */
+
+const gate=new THREE.Mesh(
+new THREE.BoxGeometry(12,6,1),
+new THREE.MeshStandardMaterial({color:0x4444ff})
+);
+
+gate.position.set(0,3,-10);
+scene.add(gate);
+
+/* SCHOOL BUILDINGS */
+
+for(let i=0;i<20;i++){
+
+let b=new THREE.Mesh(
+new THREE.BoxGeometry(8,6,8),
+new THREE.MeshStandardMaterial({color:0xffcc88})
+);
+
+b.position.set(i%2?-15:15,3,-i*40);
+scene.add(b);
+
+}
+
+/* NPC STUDENTS */
+
+for(let i=0;i<10;i++){
+
+let body=new THREE.Mesh(
+new THREE.BoxGeometry(1,2,0.5),
+new THREE.MeshStandardMaterial({color:0x0000ff})
+);
+
+body.position.set(Math.random()*10-5,1,-i*15);
+scene.add(body);
+
+}
+
+/* PLAYER STUDENT */
+
+const body=new THREE.Mesh(
+new THREE.BoxGeometry(1,2,0.5),
+new THREE.MeshStandardMaterial({color:0x2222ff})
+);
+
+const head=new THREE.Mesh(
+new THREE.SphereGeometry(0.5),
+new THREE.MeshStandardMaterial({color:0xffcc99})
+);
+
+head.position.y=1.5;
+
+player=new THREE.Group();
+player.add(body);
+player.add(head);
+
+player.position.y=1;
+
+scene.add(player);
+
+/* TEACHER */
+
+const teacherBody=new THREE.Mesh(
+new THREE.BoxGeometry(1,2,0.5),
+new THREE.MeshStandardMaterial({color:0x884400})
+);
+
+teacher=new THREE.Group();
+teacher.add(teacherBody);
+teacher.position.set(0,1,6);
+
+scene.add(teacher);
+
+/* COINS */
+
+function spawnCoin(){
+
+const coin=new THREE.Mesh(
+new THREE.CylinderGeometry(0.6,0.6,0.2,32),
+new THREE.MeshStandardMaterial({color:0xffd700})
+);
+
+coin.position.set(
+lanes[Math.floor(Math.random()*3)],
+1.5,
+-80
+);
+
+scene.add(coin);
+coins.push(coin);
+
+}
+
+/* OBSTACLES (REELS) */
+
+function spawnObstacle(){
+
+const canvas=document.createElement("canvas");
+canvas.width=256;
+canvas.height=256;
+
+const ctx=canvas.getContext("2d");
+
+ctx.fillStyle="red";
+ctx.fillRect(0,0,256,256);
+
+ctx.fillStyle="white";
+ctx.font="bold 60px Arial";
+ctx.textAlign="center";
+ctx.fillText("REELS",128,150);
+
+const texture=new THREE.CanvasTexture(canvas);
+
+const obstacle=new THREE.Mesh(
+new THREE.BoxGeometry(2,2,2),
+new THREE.MeshStandardMaterial({map:texture})
+);
+
+obstacle.position.set(
+lanes[Math.floor(Math.random()*3)],
+1,
+-80
+);
+
+scene.add(obstacle);
+obstacles.push(obstacle);
+
+}
+
+/* GAME LOOP */
+
+function animate(){
+
+requestAnimationFrame(animate);
+
+if(running){
+
+player.position.x=lanes[lane];
+
+obstacles.forEach((o,i)=>{
+
+o.position.z+=speed;
+
+if(
+Math.abs(o.position.x-player.position.x)<1.5 &&
+Math.abs(o.position.z)<1.5
+){
+gameOver();
+}
+
+if(o.position.z>10){
+scene.remove(o);
+obstacles.splice(i,1);
+}
+
+});
+
+coins.forEach((c,i)=>{
+
+c.rotation.y+=0.1;
+c.position.z+=speed;
+
+if(
+Math.abs(c.position.x-player.position.x)<1.5 &&
+Math.abs(c.position.z)<1.5
+){
+scene.remove(c);
+coins.splice(i,1);
+coinScore+=4;
+}
+
+});
+
+document.getElementById("coins").innerText=coinScore;
+
+}
+
+renderer.render(scene,camera);
+
+}
+
+animate();
+
+/* CONTROLS */
+
+document.addEventListener("keydown",e=>{
+
+if(e.key==="ArrowLeft" && lane>0) lane--;
+if(e.key==="ArrowRight" && lane<2) lane++;
+
+});
+
+/* GAME */
+
+function startGame(){
+
+running=true;
+document.getElementById("menu").style.display="none";
+
+setInterval(()=>{ if(running) spawnObstacle(); },1200);
+setInterval(()=>{ if(running) spawnCoin(); },1500);
+
+}
+
+function gameOver(){
+
+running=false;
+document.getElementById("gameover").style.display="flex";
+
+}
+
+</script>
+
+</body>
+</html>
